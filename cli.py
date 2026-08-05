@@ -1,166 +1,157 @@
 import requests
-import sys
 
 BASE_URL = "http://localhost:5000"
 
-def view_all():
-    """View all inventory items"""
-    res = requests.get(f"{BASE_URL}/inventory")
-    items = res.json()
-    if not items:
-        print("No items in inventory.")
-        return
-    print("\n--- INVENTORY ---")
-    for item in items:
-        print(f"[{item['id']}] {item['product_name']} | "
-              f"Brand: {item['brands']} | "
-              f"Price: ${item['price']} | "
-              f"Stock: {item['stock']}")
-    print("-----------------\n")
 
-def view_one(id):
-    """View a single item by ID"""
-    res = requests.get(f"{BASE_URL}/inventory/{id}")
-    if res.status_code == 404:
+def view_all():
+    resp = requests.get(f"{BASE_URL}/inventory")
+    items = resp.json()
+    if not items:
+        print("Inventory is empty.")
+        return
+    for item in items:
+        print(f"[{item['id']}] {item['product_name']} ({item['brands']}) - ${item['price']} | stock: {item['stock']}")
+
+
+def view_one():
+    item_id = input("Enter item ID: ").strip()
+    if not item_id.isdigit():
+        print("Invalid ID.")
+        return
+    resp = requests.get(f"{BASE_URL}/inventory/{item_id}")
+    if resp.status_code == 404:
         print("Item not found.")
         return
-    item = res.json()
-    print(f"\n--- ITEM #{item['id']} ---")
-    for key, value in item.items():
+    for key, value in resp.json().items():
         print(f"{key}: {value}")
-    print("-------------------\n")
+
 
 def add_item():
-    """Add a new inventory item"""
-    print("\n--- ADD NEW ITEM ---")
-    product_name = input("Product name: ").strip()
-    brands       = input("Brand: ").strip()
-    barcode      = input("Barcode: ").strip()
-    ingredients  = input("Ingredients: ").strip()
-    category     = input("Category: ").strip()
+    print("Add item — leave barcode blank to enter details manually.")
+    barcode = input("Barcode (optional): ").strip() or None
+    payload = {"barcode": barcode}
+
+    if not barcode:
+        payload["product_name"] = input("Product name: ").strip()
+        payload["brands"] = input("Brand: ").strip()
 
     try:
-        price = float(input("Price: "))
-        stock = int(input("Stock quantity: "))
+        payload["price"] = float(input("Price: ").strip() or 0)
+        payload["stock"] = int(input("Stock: ").strip() or 0)
     except ValueError:
-        print("Invalid price or stock. Please enter numbers.")
+        print("Price/stock must be numbers.")
         return
 
-    payload = {
-        "product_name": product_name,
-        "brands": brands,
-        "barcode": barcode,
-        "ingredients": ingredients,
-        "category": category,
-        "price": price,
-        "stock": stock,
-    }
+    payload["category"] = input("Category: ").strip() or "uncategorized"
 
-    res = requests.post(
-        f"{BASE_URL}/inventory",
-        json=payload,
-        headers={"Content-Type": "application/json"}
-    )
-
-    if res.status_code == 201:
-        print(f" Item added: {res.json()['product_name']}")
+    resp = requests.post(f"{BASE_URL}/inventory", json=payload)
+    if resp.status_code == 201:
+        print("Item added:", resp.json())
     else:
-        print(f" Error: {res.json()}")
+        print("Error:", resp.json().get("error"))
 
-def update_item(id):
-    """Update price or stock of an item"""
-    print(f"\n--- UPDATE ITEM #{id} ---")
-    print("What do you want to update?")
-    print("1. Price")
-    print("2. Stock")
-    choice = input("Enter choice (1/2): ").strip()
+
+def update_item():
+    item_id = input("Enter item ID to update: ").strip()
+    if not item_id.isdigit():
+        print("Invalid ID.")
+        return
+
+    print("Leave blank to skip a field.")
+    price = input("New price: ").strip()
+    stock = input("New stock: ").strip()
 
     payload = {}
     try:
-        if choice == "1":
-            payload["price"] = float(input("New price: "))
-        elif choice == "2":
-            payload["stock"] = int(input("New stock: "))
-        else:
-            print("Invalid choice.")
-            return
+        if price:
+            payload["price"] = float(price)
+        if stock:
+            payload["stock"] = int(stock)
     except ValueError:
-        print("Invalid input.")
+        print("Price/stock must be numbers.")
         return
 
-    res = requests.patch(
-        f"{BASE_URL}/inventory/{id}",
-        json=payload,
-        headers={"Content-Type": "application/json"}
-    )
-
-    if res.status_code == 200:
-        print(f" Item updated successfully.")
-    elif res.status_code == 404:
-        print(" Item not found.")
-    else:
-        print(f" Error: {res.json()}")
-
-def delete_item(id):
-    """Delete an item by ID"""
-    confirm = input(f"Are you sure you want to delete item #{id}? (yes/no): ")
-    if confirm.lower() != "yes":
-        print("Cancelled.")
+    if not payload:
+        print("Nothing to update.")
         return
 
-    res = requests.delete(f"{BASE_URL}/inventory/{id}")
-    if res.status_code == 200:
-        print(f" Item #{id} deleted.")
-    elif res.status_code == 404:
-        print(" Item not found.")
-
-def search_api(barcode):
-    """Search OpenFoodFacts by barcode"""
-    print(f"\nSearching for barcode: {barcode}...")
-    res = requests.get(f"{BASE_URL}/search/{barcode}")
-    if res.status_code == 200:
-        product = res.json()
-        print("\n--- PRODUCT FOUND ---")
-        for key, value in product.items():
-            print(f"{key}: {value}")
-        print("---------------------\n")
+    resp = requests.patch(f"{BASE_URL}/inventory/{item_id}", json=payload)
+    if resp.status_code == 200:
+        print("Item updated:", resp.json())
     else:
-        print(" Product not found on OpenFoodFacts.")
+        print("Error:", resp.json().get("error"))
+
+
+def delete_item():
+    item_id = input("Enter item ID to delete: ").strip()
+    if not item_id.isdigit():
+        print("Invalid ID.")
+        return
+    resp = requests.delete(f"{BASE_URL}/inventory/{item_id}")
+    if resp.status_code == 204:
+        print("Item deleted.")
+    else:
+        print("Error:", resp.json().get("error"))
+
+
+def find_on_api():
+    print("1. Search by barcode")
+    print("2. Search by product name")
+    choice = input("Choice: ").strip()
+
+    if choice == "1":
+        barcode = input("Barcode: ").strip()
+        resp = requests.get(f"{BASE_URL}/lookup/barcode/{barcode}")
+        if resp.status_code == 200:
+            product = resp.json()
+            print(f"Name: {product.get('product_name')}")
+            print(f"Brand: {product.get('brands')}")
+            print(f"Ingredients: {product.get('ingredients_text')}")
+        else:
+            print("Not found.")
+    elif choice == "2":
+        name = input("Product name: ").strip()
+        resp = requests.get(f"{BASE_URL}/lookup/search", params={"name": name})
+        products = resp.json()
+        if not products:
+            print("No results.")
+            return
+        for p in products:
+            print(f"- {p.get('product_name')} ({p.get('brands')}) barcode: {p.get('code')}")
+    else:
+        print("Invalid choice.")
+
 
 def main():
+    menu = """
+1. View all inventory
+2. View item details
+3. Add new item
+4. Update item price/stock
+5. Delete item
+6. Find item on OpenFoodFacts
+0. Exit
+"""
     while True:
-        print("\n=== INVENTORY MANAGEMENT SYSTEM ===")
-        print("1. View all items")
-        print("2. View one item")
-        print("3. Add new item")
-        print("4. Update item")
-        print("5. Delete item")
-        print("6. Search product by barcode (OpenFoodFacts)")
-        print("7. Exit")
-
-        choice = input("Enter choice (1-7): ").strip()
-
+        print(menu)
+        choice = input("Choice: ").strip()
         if choice == "1":
             view_all()
         elif choice == "2":
-            id = input("Enter item ID: ").strip()
-            view_one(id)
+            view_one()
         elif choice == "3":
             add_item()
         elif choice == "4":
-            id = input("Enter item ID to update: ").strip()
-            update_item(id)
+            update_item()
         elif choice == "5":
-            id = input("Enter item ID to delete: ").strip()
-            delete_item(id)
+            delete_item()
         elif choice == "6":
-            barcode = input("Enter barcode: ").strip()
-            search_api(barcode)
-        elif choice == "7":
-            print("Goodbye!")
-            sys.exit()
+            find_on_api()
+        elif choice == "0":
+            break
         else:
-            print("Invalid choice. Try again.")
+            print("Invalid choice.")
+
 
 if __name__ == "__main__":
     main()
